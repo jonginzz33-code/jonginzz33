@@ -410,23 +410,24 @@ class MainActivity : Activity() {
 
     private class Tile(val key: String, val icon: String, val tint: String, val title: String, val desc: String, val onClick: () -> Unit)
 
+    /** 타일: 위에 아이콘(+오른쪽 숫자), 아래에 제목·설명 — 글자가 잘리지 않게 세로 배치 */
     private fun tileView(t: Tile) = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        orientation = LinearLayout.VERTICAL
         ui.pressable(this, if (ui.dark) ui.greyBg else Color.parseColor("#F6F8FC"), 18)
-        setPadding(ui.dp(12), ui.dp(14), ui.dp(8), ui.dp(14))
+        setPadding(ui.dp(14), ui.dp(14), ui.dp(12), ui.dp(14))
         setOnClickListener { t.onClick() }
-        addView(text(t.icon, 22f, ui.text).apply {
-            gravity = Gravity.CENTER
-            background = ui.round(if (ui.dark) ui.card else Color.parseColor(t.tint), 14)
-        }, LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)))
-        addView(vbox().apply {
-            setPadding(ui.dp(10), 0, 0, 0)
-            addView(text(t.title, 15f, ui.text, bold = true).apply { maxLines = 1 })
-            val v = text(t.desc, 12f, ui.sub).apply { maxLines = 1 }
-            addView(v)
-            tileValues[t.key] = text("", 12f, ui.accent, bold = true).also { addView(it) }
-        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        addView(text("›", 22f, ui.sub, bold = true))
+        addView(LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            addView(text(t.icon, 20f, ui.text).apply {
+                gravity = Gravity.CENTER
+                background = ui.round(if (ui.dark) ui.card else Color.parseColor(t.tint), 12)
+            }, LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)))
+            addView(View(this@MainActivity), LinearLayout.LayoutParams(0, 1, 1f))
+            tileValues[t.key] = text("", 13f, ui.accent, bold = true).also { addView(it) }
+            addView(text(" ›", 20f, ui.sub, bold = true))
+        })
+        addView(text(t.title, 16f, ui.text, bold = true).apply { maxLines = 1; setPadding(0, ui.dp(10), 0, 0) })
+        addView(text(t.desc, 12.5f, ui.sub).apply { maxLines = 1 })
     }
 
     private fun recentRow(line: String): View {
