@@ -10,6 +10,10 @@
     </queries>
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 안 쓰는 앱 정리: 마지막 사용 시각(사용 기록 접근, 사용자가 설정에서 허용) / 삭제 확인창 띄우기 -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
+        xmlns:tools="http://schemas.android.com/tools" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
     <application
         android:label="@string/app_name"
@@ -22,6 +26,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity android:name=".UnusedAppsActivity" android:exported="false" />
 
         <activity android:name=".AppsActivity" android:exported="false"
             android:label="앱별 전체 차단" />

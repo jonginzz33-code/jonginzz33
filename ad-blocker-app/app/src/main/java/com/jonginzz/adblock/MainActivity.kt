@@ -165,6 +165,9 @@ class MainActivity : Activity() {
                 startActivity(Intent(this, AppsActivity::class.java))
             },
             Tile("badge", "🔴", "#FDECEC", "아이콘 숫자", "지운 개수 표시") { toggleBadge() },
+            Tile("unused", "🧹", "#FFF3D6", "안 쓰는 앱 정리", "3개월 넘게 안 쓴 앱") {
+                startActivity(Intent(this, UnusedAppsActivity::class.java))
+            },
             Tile("info", "ℹ️", "#F0EBFF", "앱 정보", "버전 및 안내") { showInfo() },
         )
         tiles.chunked(2).forEach { pair ->

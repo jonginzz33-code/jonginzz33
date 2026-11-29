@@ -70,7 +70,10 @@ class StoreScreenshotTest {
         for ((pkg, v) in apps) {
             val (label, color) = v
             val ai = ApplicationInfo().apply { packageName = pkg; nonLocalizedLabel = label; name = label }
-            spm.installPackage(PackageInfo().apply { packageName = pkg; applicationInfo = ai })
+            spm.installPackage(PackageInfo().apply {
+                packageName = pkg; applicationInfo = ai
+                firstInstallTime = System.currentTimeMillis() - 400L * 86_400_000L
+            })
             spm.addResolveInfoForIntent(
                 Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
                 ResolveInfo().apply {
@@ -122,5 +125,27 @@ class StoreScreenshotTest {
         seedApps(ctx)
         val a = Robolectric.buildActivity(AppsActivity::class.java).setup().get()
         snap(a, "apps")
+    }
+
+    @Test fun unusedScreen() {
+        val ctx = RuntimeEnvironment.getApplication()
+        seed(ctx)
+        seedApps(ctx)
+        val ops = ctx.getSystemService(android.app.AppOpsManager::class.java)
+        org.robolectric.Shadows.shadowOf(ops).setMode(
+            android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), ctx.packageName,
+            android.app.AppOpsManager.MODE_ALLOWED)
+        val usm = ctx.getSystemService(android.app.usage.UsageStatsManager::class.java)
+        val now = System.currentTimeMillis(); val day = 86_400_000L
+        val used = mapOf("com.kakao.talk" to 0L, "com.naver" to 2L, "com.toss" to 5L, "com.youtube" to 1L,
+            "com.coupang.mobile" to 200L, "com.weather" to 130L)
+        for ((pkg, d) in used) {
+            org.robolectric.Shadows.shadowOf(usm).addEvent(
+                org.robolectric.shadows.ShadowUsageStatsManager.EventBuilder
+                    .buildEvent().setPackage(pkg).setTimeStamp(now - d * day)
+                    .setEventType(android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED).build())
+        }
+        val a = Robolectric.buildActivity(UnusedAppsActivity::class.java).setup().get()
+        snap(a, "unused")
     }
 }
