@@ -34,7 +34,10 @@ class AdBlockService : NotificationListenerService() {
     private fun check(sbn: StatusBarNotification) {
         if (!Prefs.isEnabled(this)) return
         if (sbn.packageName == packageName) return
-        if (sbn.packageName in Prefs.allowedApps(this)) return   // 예외 앱은 건드리지 않음
+        if (sbn.packageName in Prefs.allowedApps(this)) {   // 예외 앱은 건드리지 않음
+            if (!sbn.isOngoing) Prefs.markNormalChannel(this, sbn.packageName, sbn.notification.channelId ?: "")
+            return
+        }
 
         val n = sbn.notification
         val ex = n.extras
@@ -54,6 +57,9 @@ class AdBlockService : NotificationListenerService() {
                 n.tickerText,
             ), Prefs.keywords(this))
         }
+
+        // 광고가 아닌 알림이 지나간 채널은 '일반 알림 섞임'으로 기록 (그 채널은 끄라고 권하지 않음)
+        if (!appBlocked && !isAd && !sbn.isOngoing) Prefs.markNormalChannel(this, sbn.packageName, n.channelId ?: "")
 
         if (appBlocked || isAd) {
             cancelNotification(sbn.key)

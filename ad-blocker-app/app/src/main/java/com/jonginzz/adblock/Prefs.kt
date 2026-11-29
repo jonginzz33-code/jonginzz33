@@ -43,6 +43,21 @@ object Prefs {
     fun allowedApps(c: Context): Set<String> = sp(c).getStringSet(K_ALLOW, emptySet())!!.toSet()
     fun setAllowedApps(c: Context, s: Set<String>) = sp(c).edit().putStringSet(K_ALLOW, s).apply()
 
+    /**
+     * 일반(광고 아닌) 알림이 지나간 알림 종류(채널) 기록: "패키지|채널".
+     * 여기에 있는 채널은 광고와 일반 알림이 섞여 있으므로 '이 종류 끄기'를 권하면 안 된다.
+     */
+    private const val K_MIXED = "mixed_channels"
+    fun mixedChannels(c: Context): Set<String> = sp(c).getStringSet(K_MIXED, emptySet())!!.toSet()
+    @Synchronized
+    fun markNormalChannel(c: Context, pkg: String, channel: String) {
+        if (channel.isEmpty()) return
+        val key = "$pkg|$channel"
+        val cur = mixedChannels(c)
+        if (key in cur) return
+        sp(c).edit().putStringSet(K_MIXED, (cur + key).toList().takeLast(800).toSet()).apply()
+    }
+
     fun count(c: Context) = sp(c).getInt(K_COUNT, 0)
 
     fun log(c: Context): List<String> =

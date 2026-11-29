@@ -411,16 +411,27 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.dp(10) })
         }
 
-        // 1) 안드로이드 설정에서 그 '알림 종류(채널)'만 끄기
-        action("🔕", "이 종류 알림 끄기", "설정 화면에서 스위치 하나만 끄면 돼요", ui.accent) {
-            openChannelSettings(pkg, channel)
-            toast(if (channel.isNotEmpty()) "켜져 있는 스위치를 꺼 주세요" else "광고·혜택·이벤트 같은 항목을 꺼 주세요")
-        }
-        // 2) 앱 안에서 수신거부 (광고 문구에서 경로 찾기)
+        // 1) 추천: 앱 안에서 마케팅 수신거부 — 광고만 끊기고 일반 알림은 그대로
         val hint = AdMatcher.optOutHint(body)
-        action("📲", "${app} 앱에서 수신거부", hint ?: "앱 설정의 '마케팅/광고 알림 수신 동의'를 끄세요", ui.text) {
+        action("📲", "${app} 앱에서 수신거부  ·  추천", (hint ?: "앱 설정 → 마케팅/광고 수신 동의 끄기") + "\n광고만 끊기고 송금·결제 같은 일반 알림은 그대로예요", ui.accent) {
             packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) } ?: toast("이 앱은 열 수 없어요")
-            hint?.let { toast("$it") }
+            toast(hint ?: "설정에서 '마케팅·광고 수신 동의'를 꺼 주세요")
+        }
+        // 2) 알림 종류(채널) 끄기 — 그 채널로 광고만 왔을 때만 권함
+        val mixed = channel.isNotEmpty() && "$pkg|$channel" in Prefs.mixedChannels(this)
+        when {
+            channel.isEmpty() -> action("🔕", "광고 알림 종류만 끄기",
+                "알림 설정에서 '광고·혜택·이벤트' 항목만 꺼 주세요\n※ 일반 알림 항목은 끄지 마세요", ui.text) {
+                openChannelSettings(pkg, ""); toast("'광고·혜택·이벤트' 항목만 꺼 주세요")
+            }
+            mixed -> action("⛔", "이 종류 알림 끄기 (권하지 않음)",
+                "이 종류로 일반 알림도 왔어요. 끄면 일반 알림까지 꺼져요", ui.grey) {
+                toast("이 종류엔 일반 알림도 섞여 있어요. 앱에서 수신거부를 써 주세요")
+            }
+            else -> action("🔕", "광고 알림 종류만 끄기",
+                "지금까지 이 종류로는 광고만 왔어요. 스위치 하나만 끄면 돼요", ui.text) {
+                openChannelSettings(pkg, channel); toast("켜져 있는 스위치를 꺼 주세요")
+            }
         }
         // 3) 이 앱 알림 전부 지우기 / 4) 이 앱은 지우지 않기
         action("🚫", "이 앱 알림 전부 지우기", "광고가 아니어도 ${app} 알림은 모두 지워요", ui.red) {
@@ -433,7 +444,7 @@ class MainActivity : Activity() {
             Prefs.setBlockedApps(this, Prefs.blockedApps(this) - pkg)
             toast("${app}은(는) 예외 앱이 됐어요"); refresh()
         }
-        box.addView(text("※ '이 종류 알림 끄기'에서 광고와 일반 알림이 한 스위치로 묶여 있으면, 끌 때 일반 알림도 꺼질 수 있어요. 그럴 땐 앱에서 수신거부를 쓰세요.",
+        box.addView(text("※ 일반 알림은 끄지 않아요. '알림 종류 끄기'는 그 종류로 광고만 온 게 확인됐을 때만 권해요.",
             12f, ui.sub).apply { setPadding(ui.dp(4), ui.dp(12), ui.dp(4), 0); setLineSpacing(0f, 1.2f) })
 
         val icon = runCatching { packageManager.getApplicationIcon(pkg) }.getOrNull()
