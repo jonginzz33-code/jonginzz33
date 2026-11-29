@@ -26,7 +26,7 @@ jobs:
         working-directory: ad-blocker-app
         env:
           SCREENSHOT_DIR: ${{ github.workspace }}/store-assets/raw
-        run: gradle testDebugUnitTest --tests '*StoreScreenshotTest*' --no-daemon
+        run: gradle testDebugUnitTest --no-daemon
       - name: 결과를 저장소에 커밋
         run: |
           git config user.name "github-actions"

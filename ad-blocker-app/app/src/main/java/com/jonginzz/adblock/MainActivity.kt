@@ -388,6 +388,74 @@ class MainActivity : Activity() {
             .show()
     }
 
+    /** 광고 하나를 눌렀을 때: 그 앱의 광고 알림을 끄는 방법들 */
+    private fun showAdActions(app: String, pkg: String, channel: String, body: String) {
+        var dlg: AlertDialog? = null
+        val box = vbox().apply { setPadding(ui.dp(20), ui.dp(4), ui.dp(20), ui.dp(8)) }
+        box.addView(text(body, 13.5f, ui.sub).apply {
+            maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END
+            background = ui.round(ui.greyBg, 12); setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10))
+        })
+        fun action(icon: String, title: String, desc: String, color: Int, run: () -> Unit) {
+            box.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                ui.pressable(this, if (ui.dark) ui.greyBg else Color.parseColor("#F6F8FC"), 16)
+                setPadding(ui.dp(14), ui.dp(13), ui.dp(12), ui.dp(13))
+                setOnClickListener { dlg?.dismiss(); run() }
+                addView(text(icon, 22f, ui.text).apply { setPadding(0, 0, ui.dp(12), 0) })
+                addView(vbox().apply {
+                    addView(text(title, 16f, color, bold = true))
+                    addView(text(desc, 12.5f, ui.sub))
+                }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                addView(text("›", 22f, ui.sub, bold = true))
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.dp(10) })
+        }
+
+        // 1) 안드로이드 설정에서 그 '알림 종류(채널)'만 끄기
+        action("🔕", "이 종류 알림 끄기", "설정 화면에서 스위치 하나만 끄면 돼요", ui.accent) {
+            openChannelSettings(pkg, channel)
+            toast(if (channel.isNotEmpty()) "켜져 있는 스위치를 꺼 주세요" else "광고·혜택·이벤트 같은 항목을 꺼 주세요")
+        }
+        // 2) 앱 안에서 수신거부 (광고 문구에서 경로 찾기)
+        val hint = AdMatcher.optOutHint(body)
+        action("📲", "${app} 앱에서 수신거부", hint ?: "앱 설정의 '마케팅/광고 알림 수신 동의'를 끄세요", ui.text) {
+            packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) } ?: toast("이 앱은 열 수 없어요")
+            hint?.let { toast("$it") }
+        }
+        // 3) 이 앱 알림 전부 지우기 / 4) 이 앱은 지우지 않기
+        action("🚫", "이 앱 알림 전부 지우기", "광고가 아니어도 ${app} 알림은 모두 지워요", ui.red) {
+            Prefs.setBlockedApps(this, Prefs.blockedApps(this) + pkg)
+            Prefs.setAllowedApps(this, Prefs.allowedApps(this) - pkg)
+            toast("${app} 알림을 모두 지울게요"); refresh()
+        }
+        action("✅", "이 앱은 지우지 않기", "${app} 알림은 광고 문구가 있어도 남겨요", ui.green) {
+            Prefs.setAllowedApps(this, Prefs.allowedApps(this) + pkg)
+            Prefs.setBlockedApps(this, Prefs.blockedApps(this) - pkg)
+            toast("${app}은(는) 예외 앱이 됐어요"); refresh()
+        }
+        box.addView(text("※ '이 종류 알림 끄기'에서 광고와 일반 알림이 한 스위치로 묶여 있으면, 끌 때 일반 알림도 꺼질 수 있어요. 그럴 땐 앱에서 수신거부를 쓰세요.",
+            12f, ui.sub).apply { setPadding(ui.dp(4), ui.dp(12), ui.dp(4), 0); setLineSpacing(0f, 1.2f) })
+
+        val icon = runCatching { packageManager.getApplicationIcon(pkg) }.getOrNull()
+        dlg = AlertDialog.Builder(this)
+            .setTitle("$app 광고 알림 끄기")
+            .apply { if (icon != null) setIcon(icon) }
+            .setView(ScrollView(this).apply { addView(box) })
+            .setNegativeButton("닫기", null)
+            .show()
+    }
+
+    /** 그 앱의 특정 알림 채널 설정 화면 (채널을 모르면 앱 알림 설정 화면) */
+    private fun openChannelSettings(pkg: String, channel: String) {
+        val i = if (channel.isNotEmpty())
+            Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, pkg).putExtra(Settings.EXTRA_CHANNEL_ID, channel)
+        else Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, pkg)
+        runCatching { startActivity(i) }.onFailure {
+            runCatching { startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, pkg)) }
+        }
+    }
+
     private fun showTips() {
         AlertDialog.Builder(this)
             .setTitle("💡 광고가 아예 안 오게 하려면")
@@ -438,8 +506,10 @@ class MainActivity : Activity() {
         val m = Regex("""^(\S+ \S+)\s+\[(.*?)]\s?(.*)$""").find(line)
         val time = m?.groupValues?.get(1) ?: ""
         val tag = m?.groupValues?.get(2) ?: ""
-        val app = tag.substringBefore('|')
-        val pkg = if ('|' in tag) tag.substringAfter('|') else ""
+        val parts = tag.split('|')
+        val app = parts[0]
+        val pkg = parts.getOrElse(1) { "" }
+        val channel = parts.getOrElse(2) { "" }
         val body = m?.groupValues?.get(3) ?: line
         val icon = if (pkg.isNotEmpty()) runCatching { packageManager.getApplicationIcon(pkg) }.getOrNull() else null
         return LinearLayout(this).apply {
@@ -447,9 +517,7 @@ class MainActivity : Activity() {
             setPadding(0, ui.dp(12), 0, ui.dp(12))
             if (pkg.isNotEmpty()) {
                 isClickable = true
-                setOnClickListener {
-                    packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) } ?: toast("이 앱은 열 수 없어요")
-                }
+                setOnClickListener { showAdActions(app, pkg, channel, m?.groupValues?.get(3) ?: "") }
             }
             addView(if (icon != null) ImageView(this@MainActivity).apply { setImageDrawable(icon) }
                     else text("🔔", 22f, ui.text).apply { gravity = Gravity.CENTER; background = ui.round(ui.greyBg, 12) },

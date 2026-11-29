@@ -49,10 +49,12 @@ object Prefs {
         sp(c).getString(K_LOG, "")!!.lines().filter { it.isNotEmpty() }
 
     @Synchronized
-    fun addLog(c: Context, appName: String, title: String, pkg: String = "") {
+    fun addLog(c: Context, appName: String, title: String, pkg: String = "", channel: String = "") {
         val time = SimpleDateFormat("MM/dd HH:mm", Locale.KOREA).format(Date())
         // 형식: "MM/dd HH:mm  [앱이름|패키지] 내용"
-        val tag = if (pkg.isEmpty()) appName else "$appName|$pkg"
+        // 태그: 앱이름|패키지|알림채널 ('|' 와 ']' 는 이름에서 제거)
+        val clean = { x: String -> x.replace("|", " ").replace("]", ")") }
+        val tag = listOf(clean(appName), pkg, clean(channel)).joinToString("|").trimEnd('|')
         val line = "$time  [$tag] $title".replace("\n", " ")
         val list = (listOf(line) + log(c)).take(MAX_LOG)
         sp(c).edit()

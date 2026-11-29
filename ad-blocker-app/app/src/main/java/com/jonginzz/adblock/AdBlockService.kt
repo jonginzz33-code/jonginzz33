@@ -59,7 +59,7 @@ class AdBlockService : NotificationListenerService() {
             cancelNotification(sbn.key)
             // 기록: "제목 · 내용" (무엇 때문에 지웠는지 보이게)
             val body = listOf(title, text).filter { it.isNotBlank() }.distinct().joinToString(" · ")
-            Prefs.addLog(this, appLabel(sbn.packageName), body.take(90), sbn.packageName)
+            Prefs.addLog(this, appLabel(sbn.packageName), body.take(120), sbn.packageName, n.channelId ?: "")
             Badge.update(this)
         }
     }

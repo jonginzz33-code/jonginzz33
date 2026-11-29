@@ -26,4 +26,14 @@ class AdMatcherTest {
 
     @Test fun blankKeyword_matchesNothing() =
         assertFalse(AdMatcher.isAd(listOf("아무 알림"), listOf("  ", "")))
+
+    @Test fun optOutHints() {
+        org.junit.Assert.assertEquals("수신거부: 마이쿠팡",
+            AdMatcher.optOutHint("(광고) 김OO님이 보신 상품, 최대 70% 할인 중이에요! [수신거부:마이쿠팡]"))
+        org.junit.Assert.assertEquals("수신거부: 전체메뉴 > 설정",
+            AdMatcher.optOutHint("모닥불 카페 3곳 ※ 수신거부: 전체메뉴 > 설정"))
+        org.junit.Assert.assertEquals("알림 끄기: 토스 앱 설정",
+            AdMatcher.optOutHint("(광고) 토스에서 신청하고 월 12,250원에 써요. * 알림 끄기는 토스 앱 설정에서"))
+        org.junit.Assert.assertNull(AdMatcher.optOutHint("엄마 저녁 먹으러 와"))
+    }
 }
