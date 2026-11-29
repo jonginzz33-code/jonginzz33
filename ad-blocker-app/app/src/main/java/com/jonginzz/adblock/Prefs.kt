@@ -49,9 +49,11 @@ object Prefs {
         sp(c).getString(K_LOG, "")!!.lines().filter { it.isNotEmpty() }
 
     @Synchronized
-    fun addLog(c: Context, appName: String, title: String) {
+    fun addLog(c: Context, appName: String, title: String, pkg: String = "") {
         val time = SimpleDateFormat("MM/dd HH:mm", Locale.KOREA).format(Date())
-        val line = "$time  [$appName] $title".replace("\n", " ")
+        // 형식: "MM/dd HH:mm  [앱이름|패키지] 내용"
+        val tag = if (pkg.isEmpty()) appName else "$appName|$pkg"
+        val line = "$time  [$tag] $title".replace("\n", " ")
         val list = (listOf(line) + log(c)).take(MAX_LOG)
         sp(c).edit()
             .putString(K_LOG, list.joinToString("\n"))

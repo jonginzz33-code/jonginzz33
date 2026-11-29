@@ -44,11 +44,11 @@ class StoreScreenshotTest {
         val today = SimpleDateFormat("MM/dd", Locale.KOREA).format(Date())
         val sp = ctx.getSharedPreferences("adblock", Context.MODE_PRIVATE)
         val lines = listOf(
-            "$today 19:42  [monimo] (광고) 겨울 산장 콘셉트 카페 3곳",
-            "$today 18:05  [쿠팡] (광고) 오늘만 최대 70% 타임딜",
-            "$today 12:31  [신한카드] (광고) 12월 혜택 미리보기",
-            "$today 09:10  [배달앱] [광고] 첫 주문 5,000원 할인 쿠폰",
-            "11/26 21:17  [토스] (광고) 이번 주 행운 퀴즈 정답은?",
+            "$today 19:42  [monimo|com.monimo] (광고) 겨울 산장 콘셉트 카페 3곳",
+            "$today 18:05  [쿠팡|com.coupang.mobile] (광고) 오늘만 최대 70% 타임딜",
+            "$today 12:31  [신한카드|com.shinhancard] (광고) 12월 혜택 미리보기",
+            "$today 09:10  [배달앱|com.delivery] [광고] 첫 주문 5,000원 할인 쿠폰",
+            "11/26 21:17  [토스|com.toss] (광고) 이번 주 행운 퀴즈 정답은?",
         )
         sp.edit().putString("log", lines.joinToString("\n")).putInt("count", 127).commit()
     }
@@ -103,6 +103,7 @@ class StoreScreenshotTest {
     @Test fun mainScreen() {
         val ctx = RuntimeEnvironment.getApplication()
         seed(ctx)
+        seedApps(ctx)
         val a = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         snap(a, "main")
     }
@@ -110,6 +111,7 @@ class StoreScreenshotTest {
     @Test fun settingsScreen() {
         val ctx = RuntimeEnvironment.getApplication()
         seed(ctx)
+        seedApps(ctx)
         val a = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         snap(a, "settings", scrollToBottom = true)
     }

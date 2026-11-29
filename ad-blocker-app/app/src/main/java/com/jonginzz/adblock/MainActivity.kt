@@ -10,20 +10,25 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.os.PowerManager
-import com.google.android.play.core.appupdate.AppUpdateManagerFactory
-import com.google.android.play.core.install.model.AppUpdateType
-import com.google.android.play.core.install.model.UpdateAvailability
 import android.provider.Settings
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import com.google.android.play.core.appupdate.AppUpdateManagerFactory
+import com.google.android.play.core.install.model.AppUpdateType
+import com.google.android.play.core.install.model.UpdateAvailability
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -32,17 +37,17 @@ class MainActivity : Activity() {
 
     private lateinit var ui: Ui
     private lateinit var statusCard: LinearLayout
-    private lateinit var statusIcon: TextView
+    private lateinit var statusIcon: ImageView
     private lateinit var statusTitle: TextView
     private lateinit var statusCount: TextView
     private lateinit var statusSub: TextView
     private lateinit var permBtn: TextView
+    private lateinit var toggleRow: LinearLayout
     private lateinit var toggle: Switch
-    private lateinit var recentBox: LinearLayout
     private lateinit var batteryCard: LinearLayout
-    private lateinit var keywordValue: TextView
-    private lateinit var appsValue: TextView
-    private lateinit var allowValue: TextView
+    private lateinit var recentBox: LinearLayout
+    private val tileValues = mutableMapOf<String, TextView>()
+    private var askedBattery = false
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
         runOnUiThread { refresh() }
@@ -51,153 +56,146 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ui = Ui(this)
-        window.statusBarColor = ui.bg
-        
+        window.statusBarColor = Color.TRANSPARENT
         if (!ui.dark) window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(ui.dp(16), ui.dp(20), ui.dp(16), ui.dp(32))
+            setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(28))
         }
 
-        // 제목 줄: [⟳ 새로고침] 광고알림 차단
-        root.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, ui.dp(14))
-            addView(TextView(this@MainActivity).apply {
-                text = "⟳"
-                textSize = 24f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(ui.accent)
-                gravity = Gravity.CENTER
-                contentDescription = "새로고침 및 업데이트 확인"
-                ui.pressable(this, ui.card, 24)
-                setOnClickListener { refreshAndUpdate() }
-            }, LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)))
-            addView(text("광고알림 차단", 26f, ui.text, bold = true).apply {
-                setPadding(ui.dp(12), 0, 0, 0)
-            })
-        })
+        // ── 머리: [⟳] 광고알림 차단 ............ [마스코트] ──
+        root.addView(FrameLayout(this).apply {
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(TextView(this@MainActivity).apply {
+                    text = "⟳"; textSize = 22f; setTypeface(null, Typeface.BOLD)
+                    setTextColor(ui.accent); gravity = Gravity.CENTER
+                    contentDescription = "새로고침 및 업데이트 확인"
+                    ui.pressable(this, ui.card, 26); elevation = ui.dp(2).toFloat()
+                    setOnClickListener { refreshAndUpdate() }
+                }, LinearLayout.LayoutParams(ui.dp(52), ui.dp(52)))
+                addView(TextView(this@MainActivity).apply {
+                    val t = "광고알림 차단"
+                    text = SpannableString(t).apply {
+                        setSpan(ForegroundColorSpan(ui.accent), 5, t.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                    textSize = 26f; setTypeface(null, Typeface.BOLD); setTextColor(ui.text)
+                    setPadding(ui.dp(14), 0, 0, 0)
+                })
+            }, FrameLayout.LayoutParams(WRAP_CONTENT, ui.dp(52), Gravity.START or Gravity.CENTER_VERTICAL))
+            addView(ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.mascot)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                clipToOutline = true
+                background = ui.round(ui.accent, 26)
+                elevation = ui.dp(4).toFloat()
+            }, FrameLayout.LayoutParams(ui.dp(92), ui.dp(92), Gravity.END or Gravity.CENTER_VERTICAL))
+        }, LinearLayout.LayoutParams(MATCH_PARENT, ui.dp(104)))
 
-        // ── 1. 상태 카드 ──
+        // ── 상태 카드 ──
         statusCard = vbox().apply { setPadding(ui.dp(22), ui.dp(20), ui.dp(22), ui.dp(16)) }
-        statusIcon = text("", 30f, ui.text)
-        statusTitle = text("", 24f, ui.text, bold = true).apply { setPadding(ui.dp(10), 0, 0, 0) }
-        val statusHead = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(statusIcon); addView(statusTitle)
-        }
-        statusCount = text("", 18f, ui.text, bold = true).apply { setPadding(0, ui.dp(12), 0, 0) }
-        statusSub = text("", 14f, ui.sub).apply { setPadding(0, ui.dp(2), 0, 0) }
-        permBtn = bigButton("알림 접근 권한 허용하기", Color.WHITE, ui.red) {
+        statusIcon = ImageView(this).apply { setImageResource(R.drawable.ic_shield_check) }
+        statusTitle = text("", 26f, ui.text, bold = true).apply { setPadding(ui.dp(14), 0, 0, 0) }
+        statusCount = text("", 19f, ui.text, bold = true).apply { setPadding(0, ui.dp(14), 0, 0) }
+        statusSub = text("", 14f, ui.sub).apply { setPadding(0, ui.dp(4), 0, 0) }
+        permBtn = bigButton("알림 접근 권한 허용하기", ui.red, ui.red) {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = ui.dp(14) }
         toggle = Switch(this).apply {
-            text = "광고 자동 삭제"
-            textSize = 16f
-            setTextColor(ui.text)
-            setTypeface(null, Typeface.BOLD)
-            setPadding(0, ui.dp(14), 0, 0)
             isChecked = Prefs.isEnabled(this@MainActivity)
             setOnCheckedChangeListener { _, on -> Prefs.setEnabled(this@MainActivity, on); refresh() }
         }
-        listOf(statusHead, statusCount, statusSub, permBtn, toggle).forEach(statusCard::addView)
+        toggleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, ui.dp(14), 0, 0)
+            addView(text("광고 자동 삭제", 17f, ui.text, bold = true), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(toggle)
+        }
+        statusCard.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            addView(statusIcon, LinearLayout.LayoutParams(ui.dp(46), ui.dp(46)))
+            addView(statusTitle)
+        })
+        listOf(statusCount, statusSub, permBtn, toggleRow).forEach(statusCard::addView)
         root.addView(statusCard, block())
 
-        // ── 1-2. 꺼지지 않게: 배터리 '제한 없음' 안내 (설정 안 됐을 때만 보임) ──
+        // ── 배터리 안내 (필요할 때만) ──
         batteryCard = vbox().apply {
-            background = ui.round(ui.tipBg)
+            ui.card(this, ui.tipBg)
             setPadding(ui.dp(20), ui.dp(18), ui.dp(20), ui.dp(18))
             addView(text("🔋 꺼지지 않게 한 번만 설정해 주세요", 17f, ui.text, bold = true))
-            addView(text(
-                "삼성폰은 배터리 절약 때문에 이 앱을 가끔 잠재워요.\n" +
-                "아래 버튼 → '배터리' → '제한 없음'을 고르고 돌아오세요.\n" +
-                "알림이 올 때만 잠깐 일해서 배터리는 거의 안 써요.",
-                14f, ui.sub).apply { setPadding(0, ui.dp(8), 0, ui.dp(12)); setLineSpacing(0f, 1.25f) })
+            addView(text("삼성폰은 배터리 절약 때문에 이 앱을 가끔 잠재워요.\n" +
+                "아래 버튼 → '배터리' → '제한 없음'을 고르고 돌아오세요.", 14f, ui.sub).apply {
+                setPadding(0, ui.dp(8), 0, ui.dp(12)); setLineSpacing(0f, 1.25f)
+            })
             addView(bigButton("배터리 설정 열기", Color.WHITE, ui.accent) { openBatterySettings() })
         }
         root.addView(batteryCard, block(top = 12))
 
-        // ── 2. 지금 지우기 버튼 ──
-        root.addView(bigButton("🧹  알림창 광고 지금 지우기", Color.WHITE, ui.accent) {
-            val s = AdBlockService.instance
-            if (s == null) toast("먼저 알림 접근 권한을 허용해 주세요")
-            else {
-                val before = Prefs.count(this)
-                s.sweep()
-                val n = Prefs.count(this) - before
-                toast(if (n > 0) "광고 ${n}개를 지웠어요" else "지울 광고가 없어요")
-            }
-        }, block(top = 12))
+        // ── 지금 지우기 버튼 (그라데이션 + ›) ──
+        root.addView(FrameLayout(this).apply {
+            background = ui.gradient(ui.accent, ui.accentDark, 30, vertical = false)
+            elevation = ui.dp(4).toFloat()
+            isClickable = true
+            foreground = android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(Color.argb(50, 255, 255, 255)), null, ui.round(Color.WHITE, 30))
+            setOnClickListener { sweepNow() }
+            addView(text("🧹  알림창 광고 지금 지우기", 19f, Color.WHITE, bold = true).apply { gravity = Gravity.CENTER },
+                FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(text("›", 30f, Color.WHITE, bold = true).apply { setPadding(0, 0, ui.dp(22), ui.dp(4)) },
+                FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL))
+        }, LinearLayout.LayoutParams(MATCH_PARENT, ui.dp(66)).apply { topMargin = ui.dp(14) })
 
-        // ── 3. 최근 지운 알림 ──
-        root.addView(sectionTitle("최근 지운 알림"))
-        recentBox = vbox().apply {
-            background = ui.round(ui.card)
-            setPadding(ui.dp(18), ui.dp(6), ui.dp(18), ui.dp(6))
-        }
-        root.addView(recentBox, block())
+        // ── 최근 지운 알림 ──
+        recentBox = vbox().apply { ui.card(this); setPadding(ui.dp(18), ui.dp(14), ui.dp(18), ui.dp(8)) }
+        root.addView(recentBox, block(top = 16))
 
-        // ── 4. 설정 ──
-        root.addView(sectionTitle("설정"))
-        val settings = vbox().apply { background = ui.round(ui.card) }
-        keywordValue = text("", 15f, ui.sub)
-        appsValue = text("", 15f, ui.sub)
-        settings.addView(settingRow("🔤", "차단 키워드", "이 단어가 들어간 알림을 지워요", keywordValue) { editKeywords() })
-        settings.addView(View(this).apply { setBackgroundColor(ui.line) },
-            LinearLayout.LayoutParams(MATCH_PARENT, 1).apply { leftMargin = ui.dp(18); rightMargin = ui.dp(18) })
-        settings.addView(settingRow("📵", "앱 통째로 차단", "광고만 보내는 앱의 알림을 모두 지워요", appsValue) {
-            startActivity(Intent(this, AppsActivity::class.java))
-        })
-        allowValue = text("", 15f, ui.sub)
-        settings.addView(View(this).apply { setBackgroundColor(ui.line) },
-            LinearLayout.LayoutParams(MATCH_PARENT, 1).apply { leftMargin = ui.dp(18); rightMargin = ui.dp(18) })
-        settings.addView(settingRow("✅", "예외 앱", "이 앱의 알림은 절대 지우지 않아요", allowValue) {
-            startActivity(Intent(this, AppsActivity::class.java)
-                .putExtra(AppsActivity.EXTRA_MODE, AppsActivity.MODE_ALLOW))
-        })
-        settings.addView(View(this).apply { setBackgroundColor(ui.line) },
-            LinearLayout.LayoutParams(MATCH_PARENT, 1).apply { leftMargin = ui.dp(18); rightMargin = ui.dp(18) })
-        settings.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(16))
-            addView(text("🔴", 22f, ui.text).apply { setPadding(0, 0, ui.dp(14), 0) })
-            addView(vbox().apply {
-                addView(text("아이콘에 지운 개수 표시", 17f, ui.text, bold = true))
-                addView(text("켜면 알림창에 조용한 알림이 생기고 아이콘에 숫자가 떠요", 13f, ui.sub))
-            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(Switch(this@MainActivity).apply {
-                isChecked = Prefs.badgeEnabled(this@MainActivity)
-                setOnCheckedChangeListener { _, on ->
-                    Prefs.setBadgeEnabled(this@MainActivity, on)
-                    if (!on) Badge.clear(this@MainActivity)
-                    else if (android.os.Build.VERSION.SDK_INT >= 33 &&
-                        checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
-                        android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                        requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
-                    }
+        // ── 설정 (2열 타일) ──
+        val settings = vbox().apply { ui.card(this); setPadding(ui.dp(14), ui.dp(16), ui.dp(14), ui.dp(14)) }
+        settings.addView(text("⚙️  설정", 19f, ui.text, bold = true).apply { setPadding(ui.dp(6), 0, 0, ui.dp(10)) })
+        val tiles = listOf(
+            Tile("log", "📊", "#E6F0FF", "차단 기록", "지운 내역 보기") { showAllLog(Prefs.log(this)) },
+            Tile("kw", "🔤", "#E9F7EE", "차단 키워드", "지울 단어 설정") { editKeywords() },
+            Tile("allow", "✅", "#E9F7EE", "예외 앱 관리", "절대 안 지울 앱") {
+                startActivity(Intent(this, AppsActivity::class.java).putExtra(AppsActivity.EXTRA_MODE, AppsActivity.MODE_ALLOW))
+            },
+            Tile("block", "🚫", "#FDECEC", "앱 통째로 차단", "알림 전부 지울 앱") {
+                startActivity(Intent(this, AppsActivity::class.java))
+            },
+            Tile("badge", "🔴", "#FDECEC", "아이콘 숫자", "지운 개수 표시") { toggleBadge() },
+            Tile("info", "ℹ️", "#F0EBFF", "앱 정보", "버전 및 안내") { showInfo() },
+        )
+        tiles.chunked(2).forEach { pair ->
+            settings.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                pair.forEachIndexed { i, t ->
+                    addView(tileView(t), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
+                        if (i == 0) rightMargin = ui.dp(5) else leftMargin = ui.dp(5)
+                        bottomMargin = ui.dp(10)
+                    })
                 }
             })
-        })
-        root.addView(settings, block())
+        }
+        root.addView(settings, block(top = 16))
 
-        // ── 5. 팁 ──
-        root.addView(vbox().apply {
-            background = ui.round(ui.tipBg)
-            setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(16))
-            addView(text("💡 광고가 아예 안 오게 하려면", 16f, ui.text, bold = true))
-            addView(text(
-                "• 알림 맨 아래 '※ 수신거부' 안내대로 그 앱의 마케팅 수신 동의를 끄세요.\n" +
-                "• 삼성: 알림을 길게 누르기 → 알림 설정 → '혜택·이벤트' 같은 항목만 끄기",
-                14f, ui.sub).apply { setPadding(0, ui.dp(8), 0, 0); setLineSpacing(0f, 1.25f) })
-        }, block(top = 20))
+        // ── 팁 배너 ──
+        root.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            ui.pressable(this, ui.tipBg, 22); elevation = ui.dp(2).toFloat()
+            setPadding(ui.dp(18), ui.dp(16), ui.dp(16), ui.dp(16))
+            setOnClickListener { showTips() }
+            addView(text("💡", 26f, ui.text).apply { setPadding(0, 0, ui.dp(12), 0) })
+            addView(vbox().apply {
+                addView(text("광고가 아예 안 오게 하려면?", 16f, ui.text, bold = true))
+                addView(text("앱별 마케팅 수신 끄는 방법 보기", 13f, ui.sub))
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(text("›", 26f, ui.sub, bold = true))
+        }, block(top = 16))
 
-        // 상태바 여백은 스크롤 바깥(ScrollView)에 줘야 내려도 글자가 시계 밑으로 안 들어감
         val scroll = ScrollView(this).apply {
-            setBackgroundColor(ui.bg)
+            background = ui.gradient(ui.bgTop, ui.bg)
             clipToPadding = true
             addView(root)
         }
@@ -208,7 +206,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         getSharedPreferences("adblock", MODE_PRIVATE).registerOnSharedPreferenceChangeListener(prefListener)
-        Badge.clear(this)   // 앱을 열었으니 아이콘 숫자 지우기
+        Badge.clear(this)
         refresh()
     }
 
@@ -229,28 +227,31 @@ class MainActivity : Activity() {
 
         when {
             !ok -> {
-                statusCard.background = ui.round(ui.redBg)
-                statusIcon.text = "⚠️"
+                ui.card(statusCard, ui.redBg)
+                statusIcon.setImageResource(R.drawable.ic_shield_check); statusIcon.alpha = 0.35f
                 statusTitle.text = "권한이 필요해요"; statusTitle.setTextColor(ui.red)
                 statusCount.text = "아래 버튼 → '광고알림 차단' 켜기"
                 statusSub.text = "알림을 읽을 수 있어야 광고를 지울 수 있어요"
             }
             !on -> {
-                statusCard.background = ui.round(ui.greyBg)
-                statusIcon.text = "⏸️"
+                ui.card(statusCard, ui.greyBg)
+                statusIcon.alpha = 0.35f
                 statusTitle.text = "꺼져 있어요"; statusTitle.setTextColor(ui.grey)
                 statusCount.text = "지금은 광고를 지우지 않아요"
-                statusSub.text = "아래 스위치를 켜면 다시 지워요"
+                statusSub.text = "오른쪽 스위치를 켜면 다시 지워요"
             }
             else -> {
-                statusCard.background = ui.round(ui.greenBg)
-                statusIcon.text = "🛡️"
+                ui.card(statusCard, ui.greenBg)
+                statusIcon.alpha = 1f
                 statusTitle.text = "광고 차단 중"; statusTitle.setTextColor(ui.green)
                 statusCount.text = "오늘 ${todayCount}개 · 전체 ${total}개 지웠어요"
-                statusSub.text = "광고 알림이 오면 바로 사라져요"
+                statusSub.text = "광고 알림이 오면 바로 차단해요"
             }
         }
         permBtn.visibility = if (ok) View.GONE else View.VISIBLE
+        toggleRow.visibility = if (ok) View.VISIBLE else View.GONE
+        if (toggle.isChecked != on) toggle.isChecked = on
+
         val needBattery = ok && !isBatteryUnrestricted()
         batteryCard.visibility = if (needBattery) View.VISIBLE else View.GONE
         if (needBattery && !askedBattery) {
@@ -263,42 +264,57 @@ class MainActivity : Activity() {
                 .setNegativeButton("나중에", null)
                 .show()
         }
-        toggle.visibility = if (ok) View.VISIBLE else View.GONE
-        if (toggle.isChecked != on) toggle.isChecked = on
 
-        // 최근 기록
+        // 최근 지운 알림
         recentBox.removeAllViews()
+        recentBox.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, ui.dp(6))
+            addView(text("🕘  최근 지운 알림", 19f, ui.text, bold = true), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            if (log.isNotEmpty()) addView(text("전체보기 ›", 14f, ui.sub).apply {
+                setPadding(ui.dp(10), ui.dp(6), 0, ui.dp(6)); setOnClickListener { showAllLog(log) }
+            })
+        })
         if (log.isEmpty()) {
             recentBox.addView(text("아직 지운 광고가 없어요.\n광고가 오면 여기에 쌓여요.", 15f, ui.sub).apply {
-                gravity = Gravity.CENTER
-                setPadding(0, ui.dp(22), 0, ui.dp(22))
-                setLineSpacing(0f, 1.25f)
+                gravity = Gravity.CENTER; setPadding(0, ui.dp(18), 0, ui.dp(22)); setLineSpacing(0f, 1.25f)
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         } else {
-            log.take(MAX_RECENT).forEachIndexed { i, line ->
-                if (i > 0) recentBox.addView(View(this).apply { setBackgroundColor(ui.line) },
-                    LinearLayout.LayoutParams(MATCH_PARENT, 1))
+            log.take(MAX_RECENT).forEach { line ->
+                recentBox.addView(View(this).apply { setBackgroundColor(ui.line) }, LinearLayout.LayoutParams(MATCH_PARENT, 1))
                 recentBox.addView(recentRow(line))
             }
-            recentBox.addView(LinearLayout(this).apply {
-                gravity = Gravity.END
-                setPadding(0, ui.dp(4), 0, ui.dp(8))
-                if (log.size > MAX_RECENT) addView(link("전체 ${log.size}개 보기") { showAllLog(log) })
-                addView(link("기록 지우기") {
-                    AlertDialog.Builder(this@MainActivity)
-                        .setMessage("지운 알림 기록을 모두 지울까요?")
-                        .setPositiveButton("지우기") { _, _ -> Prefs.clearLog(this@MainActivity); refresh() }
-                        .setNegativeButton("취소", null).show()
-                })
-            })
         }
 
-        keywordValue.text = "${Prefs.keywords(this).size}개  ›"
-        appsValue.text = "${Prefs.blockedApps(this).size}개  ›"
-        allowValue.text = "${Prefs.allowedApps(this).size}개  ›"
+        tileValues["kw"]?.text = "${Prefs.keywords(this).size}개"
+        tileValues["allow"]?.text = "${Prefs.allowedApps(this).size}개"
+        tileValues["block"]?.text = "${Prefs.blockedApps(this).size}개"
+        tileValues["badge"]?.text = if (Prefs.badgeEnabled(this)) "켜짐" else "꺼짐"
+        tileValues["log"]?.text = "${log.size}개"
     }
 
-    /** 화면 새로고침 + Play 스토어에 새 버전이 있으면 바로 업데이트 */
+    private fun hasPermission(): Boolean {
+        val flat = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: return false
+        val me = ComponentName(this, AdBlockService::class.java)
+        return flat.split(":").any { ComponentName.unflattenFromString(it) == me }
+    }
+
+    private fun isBatteryUnrestricted(): Boolean =
+        (getSystemService(POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName)
+
+    // ───────── 동작 ─────────
+
+    private fun sweepNow() {
+        val s = AdBlockService.instance
+        if (s == null) toast("먼저 알림 접근 권한을 허용해 주세요")
+        else {
+            val before = Prefs.count(this)
+            s.sweep()
+            val n = Prefs.count(this) - before
+            toast(if (n > 0) "광고 ${n}개를 지웠어요" else "지울 광고가 없어요")
+        }
+    }
+
     private fun refreshAndUpdate() {
         refresh()
         AdBlockService.instance?.sweep()
@@ -313,53 +329,42 @@ class MainActivity : Activity() {
                     info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE)) {
                     @Suppress("DEPRECATION")
                     mgr.startUpdateFlowForResult(info, AppUpdateType.IMMEDIATE, this, REQ_UPDATE)
-                } else {
-                    toast("최신 버전이에요 ($current)")
-                }
+                } else toast("최신 버전이에요 ($current)")
             }
-            .addOnFailureListener {
-                // Play 스토어로 설치하지 않은 경우 등
-                toast("업데이트 확인 실패 — Play 스토어에서 직접 확인해 주세요")
-            }
+            .addOnFailureListener { toast("업데이트 확인 실패 — Play 스토어에서 직접 확인해 주세요") }
     }
 
-    /** 배터리 최적화 예외(삼성 '제한 없음')인지 */
-    private fun isBatteryUnrestricted(): Boolean =
-        (getSystemService(POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName)
-
-    /** 이 앱의 '애플리케이션 정보' 화면을 연다. 거기서 배터리 → 제한 없음 */
     private fun openBatterySettings() {
         startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         toast("'배터리' → '제한 없음'을 골라 주세요")
     }
 
-    private fun hasPermission(): Boolean {
-        val flat = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: return false
-        val me = ComponentName(this, AdBlockService::class.java)
-        return flat.split(":").any { ComponentName.unflattenFromString(it) == me }
+    private fun toggleBadge() {
+        val on = !Prefs.badgeEnabled(this)
+        Prefs.setBadgeEnabled(this, on)
+        if (!on) Badge.clear(this)
+        else if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
+        toast(if (on) "아이콘 숫자 표시를 켰어요 (알림창에 조용한 알림이 생겨요)" else "아이콘 숫자 표시를 껐어요")
+        refresh()
     }
-
-    // ───────── 동작 ─────────
 
     private fun editKeywords() {
         val box = EditText(this).apply {
             setText(Prefs.keywords(this@MainActivity).joinToString("\n"))
-            minLines = 5
-            textSize = 17f
-            gravity = Gravity.TOP
+            minLines = 5; textSize = 17f; gravity = Gravity.TOP
         }
         val wrap = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(ui.dp(22), ui.dp(6), ui.dp(22), 0)
-            addView(TextView(this@MainActivity).apply {
-                text = "한 줄에 하나씩 적어요. 띄어쓰기는 무시해요."
-                textSize = 14f
-            })
+            addView(TextView(this@MainActivity).apply { text = "한 줄에 하나씩 적어요. 띄어쓰기는 무시해요."; textSize = 14f })
             addView(box)
         }
         AlertDialog.Builder(this)
-            .setTitle("차단 키워드")
-            .setView(wrap)
+            .setTitle("차단 키워드").setView(wrap)
             .setPositiveButton("저장") { _, _ ->
                 Prefs.setKeywords(this, box.text.lines().map { it.trim() }.filter { it.isNotEmpty() })
                 toast("저장했어요"); refresh()
@@ -367,75 +372,102 @@ class MainActivity : Activity() {
             .setNeutralButton("기본값") { _, _ ->
                 Prefs.setKeywords(this, Prefs.DEFAULT_KEYWORDS); toast("기본값으로 되돌렸어요"); refresh()
             }
-            .setNegativeButton("취소", null)
-            .show()
+            .setNegativeButton("취소", null).show()
     }
 
     private fun showAllLog(log: List<String>) {
+        if (log.isEmpty()) { toast("아직 지운 광고가 없어요"); return }
         AlertDialog.Builder(this)
             .setTitle("지운 알림 ${log.size}개")
-            .setItems(log.toTypedArray(), null)
+            .setItems(log.map { it.replace(Regex("""\[(.*?)\|[^\]]*]"""), "[$1]") }.toTypedArray(), null)
             .setPositiveButton("닫기", null)
+            .setNeutralButton("기록 지우기") { _, _ -> Prefs.clearLog(this); refresh() }
+            .show()
+    }
+
+    private fun showTips() {
+        AlertDialog.Builder(this)
+            .setTitle("💡 광고가 아예 안 오게 하려면")
+            .setMessage("• 광고 알림 맨 아래 '※ 수신거부: …' 안내를 따라 그 앱의 마케팅(광고) 수신 동의를 끄세요.\n\n" +
+                "• 삼성: 광고 알림을 길게 누르기 → 알림 설정 → '혜택·이벤트' 같은 항목만 끄기\n\n" +
+                "• 그래도 오는 광고는 이 앱이 도착 즉시 지워요.")
+            .setPositiveButton("확인", null).show()
+    }
+
+    private fun showInfo() {
+        val v = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""
+        AlertDialog.Builder(this)
+            .setTitle("광고알림 차단 $v")
+            .setMessage("• '(광고)', '수신거부' 같은 문구가 있는 알림을 도착 즉시 지워요.\n" +
+                "• 인터넷 권한이 없어 어떤 정보도 밖으로 나가지 않아요.\n" +
+                "• 왼쪽 위 ⟳ 버튼: 새로고침 + 새 버전 업데이트")
+            .setPositiveButton("확인", null)
+            .setNeutralButton("배터리 설정") { _, _ -> openBatterySettings() }
             .show()
     }
 
     // ───────── 화면 부품 ─────────
 
+    private class Tile(val key: String, val icon: String, val tint: String, val title: String, val desc: String, val onClick: () -> Unit)
+
+    private fun tileView(t: Tile) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        ui.pressable(this, if (ui.dark) ui.greyBg else Color.parseColor("#F6F8FC"), 18)
+        setPadding(ui.dp(12), ui.dp(14), ui.dp(8), ui.dp(14))
+        setOnClickListener { t.onClick() }
+        addView(text(t.icon, 22f, ui.text).apply {
+            gravity = Gravity.CENTER
+            background = ui.round(if (ui.dark) ui.card else Color.parseColor(t.tint), 14)
+        }, LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)))
+        addView(vbox().apply {
+            setPadding(ui.dp(10), 0, 0, 0)
+            addView(text(t.title, 15f, ui.text, bold = true).apply { maxLines = 1 })
+            val v = text(t.desc, 12f, ui.sub).apply { maxLines = 1 }
+            addView(v)
+            tileValues[t.key] = text("", 12f, ui.accent, bold = true).also { addView(it) }
+        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        addView(text("›", 22f, ui.sub, bold = true))
+    }
+
     private fun recentRow(line: String): View {
-        // 형식: "MM/dd HH:mm  [앱이름] 제목"
+        // 형식: "MM/dd HH:mm  [앱이름|패키지] 내용" (옛 기록은 패키지 없음)
         val m = Regex("""^(\S+ \S+)\s+\[(.*?)]\s?(.*)$""").find(line)
         val time = m?.groupValues?.get(1) ?: ""
-        val app = m?.groupValues?.get(2) ?: ""
-        val title = m?.groupValues?.get(3) ?: line
+        val tag = m?.groupValues?.get(2) ?: ""
+        val app = tag.substringBefore('|')
+        val pkg = if ('|' in tag) tag.substringAfter('|') else ""
+        val body = m?.groupValues?.get(3) ?: line
+        val icon = if (pkg.isNotEmpty()) runCatching { packageManager.getApplicationIcon(pkg) }.getOrNull() else null
         return LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(0, ui.dp(12), 0, ui.dp(12))
+            if (pkg.isNotEmpty()) {
+                isClickable = true
+                setOnClickListener {
+                    packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) } ?: toast("이 앱은 열 수 없어요")
+                }
+            }
+            addView(if (icon != null) ImageView(this@MainActivity).apply { setImageDrawable(icon) }
+                    else text("🔔", 22f, ui.text).apply { gravity = Gravity.CENTER; background = ui.round(ui.greyBg, 12) },
+                LinearLayout.LayoutParams(ui.dp(42), ui.dp(42)))
             addView(vbox().apply {
-                addView(text(app, 15f, ui.text, bold = true))
-                addView(text(title, 14f, ui.sub).apply { maxLines = 2 })
+                setPadding(ui.dp(12), 0, ui.dp(8), 0)
+                addView(text(app, 16f, ui.text, bold = true).apply { maxLines = 1 })
+                addView(text(body, 13f, ui.sub).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
             }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(text(time.substringAfter(' '), 13f, ui.sub).apply { setPadding(ui.dp(10), 0, 0, 0) })
+            addView(text(time.substringAfter(' '), 13f, ui.sub))
+            if (pkg.isNotEmpty()) addView(text(" ›", 20f, ui.sub, bold = true))
         }
     }
 
-    private fun settingRow(icon: String, title: String, desc: String, value: TextView, onClick: () -> Unit) =
-        LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(16))
-            ui.pressable(this, ui.card)
-            setOnClickListener { onClick() }
-            addView(text(icon, 24f, ui.text).apply { setPadding(0, 0, ui.dp(14), 0) })
-            addView(vbox().apply {
-                addView(text(title, 17f, ui.text, bold = true))
-                addView(text(desc, 13f, ui.sub))
-            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(value)
-        }
-
     private fun bigButton(label: String, fg: Int, bg: Int, onClick: () -> Unit) = TextView(this).apply {
-        text = label
-        textSize = 18f
-        setTypeface(null, Typeface.BOLD)
-        setTextColor(fg)
+        text = label; textSize = 17f; setTypeface(null, Typeface.BOLD)
+        setTextColor(if (fg == bg) Color.WHITE else fg)
         gravity = Gravity.CENTER
-        setPadding(ui.dp(16), ui.dp(17), ui.dp(16), ui.dp(17))
+        setPadding(ui.dp(16), ui.dp(15), ui.dp(16), ui.dp(15))
         ui.pressable(this, bg, 16)
         setOnClickListener { onClick() }
         layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
-    }
-
-    private fun link(label: String, onClick: () -> Unit) = TextView(this).apply {
-        text = label
-        textSize = 14f
-        setTextColor(ui.accent)
-        setPadding(ui.dp(12), ui.dp(8), 0, ui.dp(4))
-        setOnClickListener { onClick() }
-    }
-
-    private fun sectionTitle(t: String) = text(t, 18f, ui.text, bold = true).apply {
-        setPadding(ui.dp(4), ui.dp(24), 0, ui.dp(10))
     }
 
     private fun text(t: String, size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
@@ -445,17 +477,12 @@ class MainActivity : Activity() {
 
     private fun vbox() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-    private fun block(top: Int = 0) = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-        topMargin = ui.dp(top)
-    }
+    private fun block(top: Int = 0) = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.dp(top) }
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 
-    /** 이번 실행에서 배터리 안내 창을 이미 띄웠는지 (화면 돌아올 때마다 뜨지 않게) */
-    private var askedBattery = false
-
     companion object {
-        private const val MAX_RECENT = 5
+        private const val MAX_RECENT = 4
         private const val REQ_UPDATE = 7001
     }
 }

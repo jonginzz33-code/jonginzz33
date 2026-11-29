@@ -28,7 +28,23 @@ class Ui(val c: Context) {
     val grey = pick("#7A8594", "#8C97A4")
     val greyBg = pick("#ECEFF3", "#222831")
     val accent = pick("#2F6BEB", "#5C93FF")
-    val tipBg = pick("#FFF6DB", "#2E2814")
+    val tipBg = pick("#FFF3C9", "#2E2814")
+    val bgTop = pick("#DCEBFF", "#121A26")
+    val accentDark = pick("#1F4FD8", "#3D72E8")
+    val shadow = Color.argb(if (dark) 0 else 28, 30, 60, 120)
+
+    /** 위→아래 그라데이션 */
+    fun gradient(top: Int, bottom: Int, radiusDp: Int = 0, vertical: Boolean = true) = GradientDrawable(
+        if (vertical) GradientDrawable.Orientation.TOP_BOTTOM else GradientDrawable.Orientation.LEFT_RIGHT,
+        intArrayOf(top, bottom)).apply { cornerRadius = dp(radiusDp).toFloat() }
+
+    /** 카드: 둥근 모서리 + 옅은 그림자 */
+    fun card(v: View, color: Int = card, radiusDp: Int = 22) {
+        v.background = round(color, radiusDp)
+        v.elevation = dp(3).toFloat()
+        v.outlineAmbientShadowColor = shadow
+        v.outlineSpotShadowColor = shadow
+    }
 
     /**
      * 안드로이드 15+ 는 화면을 상태바 밑까지 그린다(edge-to-edge).
