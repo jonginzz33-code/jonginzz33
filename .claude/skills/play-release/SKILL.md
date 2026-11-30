@@ -54,3 +54,7 @@ description: 사용자의 안드로이드 앱(광고알림 차단 등)을 Google
   `store-assets/raw/`에 렌더링해 커밋 → 스크래치패드의 Playwright 프레임(파란 배경+캡션, 1080x1920)으로 합성해
   `play-upload/screenshots/`에 넣으면 업로드 워크플로가 올림. 이 컨테이너에선 Maven Central이 429를 줘서
   Robolectric 테스트는 CI에서만 돌릴 것(로컬은 `bundleRelease`만).
+- 2026-11-30: 비공개 테스트 1.4.2(17) 검토 제출 완료(어플출석체크 PC 세션이 Console에서 앱 콘텐츠 12개 + 제출).
+  검토 중에는 `listing.json`의 `closedTesting.googleGroups=[]`, `updateListing=false`로 비공개 트랙·스토어 등록정보를 건드리지 않음.
+  검토 통과 후 다시 켤 것. 검토 중 커밋은 `[skip ci]`로 업로드 워크플로를 막을 수 있음.
+- Console 화면 작업(앱 콘텐츠, 검토 제출)은 PC의 bridge 세션(어플출석체크)만 가능. 그 세션은 사용자 본인의 확인과 PC 브라우저 구글 로그인이 필요.

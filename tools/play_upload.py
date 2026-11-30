@@ -57,26 +57,32 @@ def run(s, status):
         vc = ok(r)["versionCode"]
     print("versionCode", vc)
 
-    print("스토어 등록정보 글")
-    ok(s.put(f"{API}/{edit}/listings/{lang}", json={
-        "language": lang, "title": listing["title"],
-        "shortDescription": listing["shortDescription"], "fullDescription": listing["fullDescription"]}))
+    if not listing.get("updateListing", True):
+        print("스토어 등록정보: 건너뜀(updateListing=false, 검토 중)")
+        images = {}
+    else:
+        images = None
+    if images is None:
+      print("스토어 등록정보 글")
+      ok(s.put(f"{API}/{edit}/listings/{lang}", json={
+          "language": lang, "title": listing["title"],
+          "shortDescription": listing["shortDescription"], "fullDescription": listing["fullDescription"]}))
 
-    images = {"icon": [f"{DIR}/icon-512.png"],
-              "featureGraphic": [f"{DIR}/feature-1024x500.png"],
-              "phoneScreenshots": sorted(glob.glob(f"{DIR}/screenshots/*.png") + glob.glob(f"{DIR}/screenshots/*.jpg"))}
-    for kind, files in images.items():
-        files = [p for p in files if os.path.exists(p)]
-        if not files:
-            print(f"  {kind}: 파일 없음, 건너뜀")
-            continue
-        ok(s.delete(f"{API}/{edit}/listings/{lang}/{kind}"))
-        for p in files:
-            ctype = "image/png" if p.endswith(".png") else "image/jpeg"
-            with open(p, "rb") as f:
-                ok(s.post(f"{UP}/{edit}/listings/{lang}/{kind}?uploadType=media", data=f,
-                          headers={"Content-Type": ctype}))
-        print(f"  {kind}: {len(files)}장")
+      images = {"icon": [f"{DIR}/icon-512.png"],
+                "featureGraphic": [f"{DIR}/feature-1024x500.png"],
+                "phoneScreenshots": sorted(glob.glob(f"{DIR}/screenshots/*.png") + glob.glob(f"{DIR}/screenshots/*.jpg"))}
+      for kind, files in images.items():
+          files = [p for p in files if os.path.exists(p)]
+          if not files:
+              print(f"  {kind}: 파일 없음, 건너뜀")
+              continue
+          ok(s.delete(f"{API}/{edit}/listings/{lang}/{kind}"))
+          for p in files:
+              ctype = "image/png" if p.endswith(".png") else "image/jpeg"
+              with open(p, "rb") as f:
+                  ok(s.post(f"{UP}/{edit}/listings/{lang}/{kind}?uploadType=media", data=f,
+                            headers={"Content-Type": ctype}))
+          print(f"  {kind}: {len(files)}장")
 
     release = {"versionCodes": [str(vc)], "status": status,
                "releaseNotes": [{"language": lang, "text": listing["releaseNotes"]}]}
