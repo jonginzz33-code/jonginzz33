@@ -363,7 +363,7 @@ class MainActivity : Activity() {
         val wrap = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(ui.dp(22), ui.dp(6), ui.dp(22), 0)
-            addView(TextView(this@MainActivity).apply { text = "한 줄에 하나씩 적어요. 띄어쓰기는 무시해요."; textSize = 14f })
+            addView(TextView(this@MainActivity).apply { text = "한 줄에 하나씩 적어요. 띄어쓰기는 무시해요.\n카톡 대화방 이름(예: 해루FAM)을 넣으면 그 방 알림도 지워요."; textSize = 14f })
             addView(box)
         }
         AlertDialog.Builder(this)

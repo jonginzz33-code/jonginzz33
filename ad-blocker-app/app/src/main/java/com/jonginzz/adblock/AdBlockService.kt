@@ -54,6 +54,8 @@ class AdBlockService : NotificationListenerService() {
                 ex.getCharSequence(Notification.EXTRA_SUB_TEXT),
                 ex.getCharSequence(Notification.EXTRA_SUMMARY_TEXT),
                 ex.getCharSequence(Notification.EXTRA_TITLE_BIG),
+                // 카톡 단톡방·오픈채팅 이름 (키워드에 방 이름을 넣으면 그 방 알림을 지울 수 있게)
+                ex.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE),
                 n.tickerText,
             ), Prefs.keywords(this))
         }
