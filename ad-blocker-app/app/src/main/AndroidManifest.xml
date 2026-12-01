@@ -28,6 +28,7 @@
         </activity>
 
         <activity android:name=".UnusedAppsActivity" android:exported="false" />
+        <activity android:name=".LogActivity" android:exported="false" />
 
         <activity android:name=".AppsActivity" android:exported="false"
             android:label="앱별 전체 차단" />

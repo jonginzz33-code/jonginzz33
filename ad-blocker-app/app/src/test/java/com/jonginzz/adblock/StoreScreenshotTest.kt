@@ -148,4 +148,25 @@ class StoreScreenshotTest {
         val a = Robolectric.buildActivity(UnusedAppsActivity::class.java).setup().get()
         snap(a, "unused")
     }
+
+    @Test fun logScreen() {
+        val ctx = RuntimeEnvironment.getApplication()
+        seed(ctx); seedApps(ctx)
+        val f = SimpleDateFormat("MM/dd", Locale.KOREA)
+        val today = f.format(Date())
+        val y = f.format(Date(System.currentTimeMillis() - 86_400_000L))
+        val lines = listOf(
+            "$today 20:35  [쿠팡|com.coupang.mobile|promo] 발급 가능한 쿠폰이 생겼어요! · (광고) 고객님 21,000원 쿠폰, 와우 가입하면 바로 사용 가능 [수신거부:마이쿠팡]",
+            "$today 18:01  [토스|com.toss|event] 🎂 연말 이벤트 참여하면 케이크 드려요! · (광고) 올해의 이벤트 참여하기 👉 *수신거부 : MY>설정",
+            "$today 16:51  [쿠팡|com.coupang.mobile|promo] '탐사 파워워시...' 지금 가격 확인 👀 · (광고) 고객님 지금이 좋은 가격이에요! 다시 한번 살펴보세요 [수신거부:마이쿠팡]",
+            "$today 16:00  [네이버|com.naver|mail] LG라이프케어 · (광고)[라이프케어] ★역대급 할인★ 무신사 스탠다드 최대 15% 쿠폰 할인",
+            "$today 16:00  [네이버|com.naver|mail] LG라이프케어 · (광고)[라이프케어] ★역대급 할인★ 무신사 스탠다드 최대 15% 쿠폰 할인",
+            "$y 15:11  [신한카드|com.shinhancard|ad] (광고) 시민패스 서비스 출시 · 시민증 발급받고 우리지역의 소식을 확인해보세요! *수신거부 : 전체>이용약관 및 정책",
+            "$y 14:04  [카카오톡|com.kakao.talk|channel] 카카오톡 선물하기 · (광고)오늘 사라지는 선물하기 쿠폰이 있어요!",
+        )
+        ctx.getSharedPreferences("adblock", Context.MODE_PRIVATE).edit()
+            .putString("log", lines.joinToString("\n")).putInt("count", 17).commit()
+        val a = Robolectric.buildActivity(LogActivity::class.java).setup().get()
+        snap(a, "log")
+    }
 }
